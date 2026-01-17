@@ -1,0 +1,1 @@
+{"rustc":18415816196306954164,"features":"[]","declared_features":"[\"default\", \"sdl\", \"sdl2\"]","target":10397582677678254645,"profile":6675295047989516842,"path":4942398508502643691,"deps":[],"local":[{"CheckDepInfo":{"dep_info":"debug/.fingerprint/rustboy-7a640cda05d5c4d7/dep-bin-rustboy","checksum":false}}],"rustflags":[],"config":2069994364910194474,"compile_kind":0}
