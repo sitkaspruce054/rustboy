@@ -1,11 +1,14 @@
 use std::fs::File;
-use std::io::Read;
+use std::io::{Read, Write};
+use std::path::PathBuf;
 
 pub trait MemoryBankController {
     fn read_rom(&self, addr: u16) -> u8;
     fn write_rom(&mut self, addr: u16, value: u8);
     fn read_ram(&self, addr: u16) -> u8;
     fn write_ram(&mut self, addr: u16, value: u8);
+    fn ram(&self) -> &[u8];
+    fn set_ram(&mut self, data: &[u8]);
 }
 
 pub struct NoMbc {
@@ -41,6 +44,15 @@ impl MemoryBankController for NoMbc {
         if offset < self.ram.len() {
             self.ram[offset] = value;
         }
+    }
+
+    fn ram(&self) -> &[u8] {
+        &self.ram
+    }
+
+    fn set_ram(&mut self, data: &[u8]) {
+        let len = data.len().min(self.ram.len());
+        self.ram[..len].copy_from_slice(&data[..len]);
     }
 }
 
@@ -135,6 +147,15 @@ impl MemoryBankController for Mbc1 {
             self.ram[offset] = value;
         }
     }
+
+    fn ram(&self) -> &[u8] {
+        &self.ram
+    }
+
+    fn set_ram(&mut self, data: &[u8]) {
+        let len = data.len().min(self.ram.len());
+        self.ram[..len].copy_from_slice(&data[..len]);
+    }
 }
 
 pub struct Mbc3 {
@@ -227,6 +248,15 @@ impl MemoryBankController for Mbc3 {
             }
         }
     }
+
+    fn ram(&self) -> &[u8] {
+        &self.ram
+    }
+
+    fn set_ram(&mut self, data: &[u8]) {
+        let len = data.len().min(self.ram.len());
+        self.ram[..len].copy_from_slice(&data[..len]);
+    }
 }
 
 pub struct Mbc5 {
@@ -298,6 +328,15 @@ impl MemoryBankController for Mbc5 {
             self.ram[offset] = value;
         }
     }
+
+    fn ram(&self) -> &[u8] {
+        &self.ram
+    }
+
+    fn set_ram(&mut self, data: &[u8]) {
+        let len = data.len().min(self.ram.len());
+        self.ram[..len].copy_from_slice(&data[..len]);
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -312,6 +351,8 @@ pub struct Cartridge {
     #[allow(dead_code)]
     pub title: String,
     pub cgb_flag: GbMode,
+    save_path: Option<PathBuf>,
+    has_battery: bool,
 }
 
 impl Cartridge {
@@ -355,12 +396,18 @@ impl Cartridge {
             _ => 0,
         };
 
-        println!(
-            "Loaded ROM: {} (Type: 0x{:02X}, ROM: 0x{:02X}, RAM: 0x{:02X}, CGB: {:?})",
-            title, cart_type, rom_size, ram_size_code, cgb_flag
+        // Check if cartridge has battery backup
+        let has_battery = matches!(
+            cart_type,
+            0x03 | 0x06 | 0x09 | 0x0D | 0x0F | 0x10 | 0x13 | 0x1B | 0x1E
         );
 
-        let mbc: Box<dyn MemoryBankController> = match cart_type {
+        println!(
+            "Loaded ROM: {} (Type: 0x{:02X}, ROM: 0x{:02X}, RAM: 0x{:02X}, CGB: {:?}, Battery: {})",
+            title, cart_type, rom_size, ram_size_code, cgb_flag, has_battery
+        );
+
+        let mut mbc: Box<dyn MemoryBankController> = match cart_type {
             0x00 => Box::new(NoMbc::new(rom)),
             0x01..=0x03 => Box::new(Mbc1::new(rom, ram_size)),
             0x0F..=0x13 => Box::new(Mbc3::new(rom, ram_size)),
@@ -374,7 +421,29 @@ impl Cartridge {
             }
         };
 
-        Ok(Cartridge { mbc, title, cgb_flag })
+        // Derive save path from ROM path
+        let save_path = if has_battery && ram_size > 0 {
+            let mut p = PathBuf::from(path);
+            p.set_extension("sav");
+            Some(p)
+        } else {
+            None
+        };
+
+        // Load existing save if present
+        if let Some(ref sav_path) = save_path {
+            if sav_path.exists() {
+                if let Ok(mut f) = File::open(sav_path) {
+                    let mut data = Vec::new();
+                    if f.read_to_end(&mut data).is_ok() {
+                        mbc.set_ram(&data);
+                        println!("Loaded save file: {}", sav_path.display());
+                    }
+                }
+            }
+        }
+
+        Ok(Cartridge { mbc, title, cgb_flag, save_path, has_battery })
     }
 
     pub fn read_rom(&self, addr: u16) -> u8 {
@@ -391,5 +460,25 @@ impl Cartridge {
 
     pub fn write_ram(&mut self, addr: u16, value: u8) {
         self.mbc.write_ram(addr, value);
+    }
+
+    pub fn save(&self) {
+        if !self.has_battery {
+            return;
+        }
+        if let Some(ref path) = self.save_path {
+            let ram = self.mbc.ram();
+            if ram.is_empty() {
+                return;
+            }
+            match File::create(path) {
+                Ok(mut f) => {
+                    if f.write_all(ram).is_ok() {
+                        println!("Saved to: {}", path.display());
+                    }
+                }
+                Err(e) => eprintln!("Failed to save: {}", e),
+            }
+        }
     }
 }

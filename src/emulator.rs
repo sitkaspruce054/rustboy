@@ -13,6 +13,7 @@ use sdl2::pixels::PixelFormatEnum;
 #[cfg(feature = "sdl")]
 use sdl2::render::TextureAccess;
 
+
 const CYCLES_PER_FRAME: u32 = 70224; // ~59.7 Hz
 
 pub struct Emulator {
@@ -77,7 +78,10 @@ impl Emulator {
                     | Event::KeyDown {
                         keycode: Some(Keycode::Escape),
                         ..
-                    } => break 'running,
+                    } => {
+                        self.mmu.cartridge.save();
+                        break 'running;
+                    }
 
                     Event::KeyDown {
                         keycode: Some(keycode),

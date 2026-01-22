@@ -1,12 +1,4 @@
-mod cpu;
-mod mmu;
-mod ppu;
-mod timer;
-mod joypad;
-mod cartridge;
-mod emulator;
-
-use emulator::Emulator;
+use rustboy::Emulator;
 use std::env;
 
 fn main() {
